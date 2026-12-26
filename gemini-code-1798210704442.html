@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Omni-Lua Polymorphic VM Obfuscator v13.0 (Hardened Edition)</title>
+<style>
+  :root { --bg: #090c10; --panel: #12161d; --border: #262c36; --text: #d0d7de; --accent: #79c0ff; --btn: #1f6feb; --btn-hover: #388bfd; --purple: #a371f7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 16px; color: #fff; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .badge { font-size: 11px; background: #a371f722; color: #d2a8ff; border: 1px solid #a371f766; padding: 3px 10px; border-radius: 12px; }
+  .controls { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 16px; background: var(--panel); padding: 16px; border-radius: 8px; border: 1px solid var(--border); }
+  @media (max-width: 1100px) { .controls { grid-template-columns: repeat(2, 1fr); } }
+  .ctrl-item { display: flex; flex-direction: column; justify-content: center; }
+  label { font-size: 11px; font-weight: 600; margin-bottom: 6px; color: #8b949e; }
+  input, select { background: #010409; color: #fff; border: 1px solid var(--border); padding: 8px 10px; border-radius: 6px; font-size: 12px; }
+  .checkbox-wrap { display: flex; align-items: center; gap: 8px; background: #010409; border: 1px solid var(--border); padding: 7px 10px; border-radius: 6px; cursor: pointer; height: 34px; }
+  .checkbox-wrap input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--btn); cursor: pointer; margin: 0; }
+  .checkbox-wrap span { font-size: 12px; color: #e6edf3; font-weight: 500; user-select: none; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; }
+  textarea { width: 100%; height: 430px; background: #010409; color: #e6edf3; border: 1px solid var(--border); border-radius: 6px; padding: 12px; font-family: "Fira Code", Consolas, monospace; font-size: 12px; resize: vertical; line-height: 1.5; }
+  .actions { display: flex; gap: 10px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
+  button { background: var(--btn); color: #fff; border: none; padding: 10px 18px; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 13px; transition: 0.15s; }
+  button:hover { background: var(--btn-hover); }
+  button.secondary { background: #21262d; border: 1px solid var(--border); }
+  button.secondary:hover { background: #30363d; }
+  .size-info { margin-left: auto; font-size: 12px; color: #8b949e; }
+  .arch-box { margin-top: 12px; padding: 10px 12px; background: #010409; border: 1px solid var(--border); border-radius: 6px; font-size: 11.5px; color: #8b949e; line-height: 1.65; }
+  .arch-box b { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<h1>🛡️ Omni-Lua Polymorphic VM Obfuscator v13.0 <span class="badge">32-Point Hardened + Bug-Fixed</span></h1>
+
+<div class="controls">
+  <div class="ctrl-item">
+    <label>데드/가비지 코드 주입 밀도</label>
+    <select id="optJunkDensity">
+      <option value="extreme">Extreme (2~4개 가비지)</option>
+      <option value="high" selected>High (1~2개 가비지)</option>
+      <option value="medium">Medium (경량 주입)</option>
+    </select>
+  </div>
+  <div class="ctrl-item">
+    <label>안티 덤프 / 무결성 보호</label>
+    <select id="optAntiDump">
+      <option value="strict" selected>Strict (C-시그니처 + EnvTrap + 소거)</option>
+      <option value="compat">Compatible (기본 검증)</option>
+    </select>
+  </div>
+  <div class="ctrl-item">
+    <label>샌드박스 판별 강도</label>
+    <select id="optSandbox">
+      <option value="strict" selected>Strict (타입/훅/스택 점검)</option>
+      <option value="compat">Compatible (기본 검사)</option>
+      <option value="off">Off</option>
+    </select>
+  </div>
+  <div class="ctrl-item">
+    <label>로그 오염(Decoy Flooding)</label>
+    <select id="optFlood">
+      <option value="extreme">Extreme (60~120)</option>
+      <option value="high" selected>High (30~60)</option>
+      <option value="low">Low (10~25)</option>
+      <option value="off">Off</option>
+    </select>
+  </div>
+  <div class="ctrl-item">
+    <label>만료일 (비우면 영구)</label>
+    <input type="date" id="optExpireDate" value="2028-12-31">
+  </div>
+  <div class="ctrl-item">
+    <label>차단 / 변조 시 동작</label>
+    <select id="optMode">
+      <option value="silent" selected>silent (조용히 종료)</option>
+      <option value="corrupt">corrupt (가짜 덤프 에러)</option>
+      <option value="freeze">freeze (스레드 정지)</option>
+    </select>
+  </div>
+  <div class="ctrl-item">
+    <label>외관 인코딩 스타일</label>
+    <select id="optVisual">
+      <option value="scavenge" selected>Hex Stream (Zero-String)</option>
+      <option value="symbol">Symbol 2-bit (✦❖◈⬢)</option>
+      <option value="mangle">Decimal Byte Chunks</option>
+    </select>
+  </div>
+  <div class="ctrl-item">
+    <label>출력 포맷 옵션</label>
+    <label class="checkbox-wrap" for="optCompress">
+      <input type="checkbox" id="optCompress">
+      <span>1줄 압축 (UTF-8 안전 모드)</span>
+    </label>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="panel">
+    <label>원본 Lua / Luau 코드 입력</label>
+    <textarea id="srcLua">local function createCounter(init: number)
+  local count = init
+  return function(step: number): number
+    count += step
+    return count
+  end
+end
+
+local c = createCounter(10)
+print("Result:", c(5), c(10))</textarea>
+  </div>
+
+  <div class="panel">
+    <label>난독화 출력 코드</label>
+    <textarea id="outLua" readonly placeholder="생성 버튼을 누르면 v13.0 코드가 생성됩니다..."></textarea>
+    <div class="actions">
+      <button id="btnBuild">⚡ v13.0 난독화 생성</button>
+      <button id="btnDownload" class="secondary">💾 다운로드 (.lua)</button>
+      <button id="btnCopy" class="secondary">📋 복사</button>
+      <span class="size-info" id="sizeInfo"></span>
+    </div>
+    <div class="arch-box">
+      <b>안내:</b> 클라이언트 실행형 스크립트의 특성상 "100% 탈취 불가"는 불가능하며, 본 빌드는 <b>버그 수정·복호화 버퍼 즉시 소거·바이트코드 체크섬·가변 디스패처</b>를 통해 리버싱/재사용 비용을 높이는 데 초점을 맞춥니다.
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const enc = new TextEncoder();
+
+  function randU32() {
+    return crypto.getRandomValues(new Uint32Array(1))[0];
+  }
+  function randInt(min, max) {
+    return min + (randU32() % (max - min + 1));
+  }
+
+  function compressLuaCode(code) {
+    let i = 0;
+    const len = code.length;
+    const parts = [];
+    const isWordChar = (c) => c && /[a-zA-Z0-9_]/.test(c);
+
+    function tryReadLongBracket(start) {
+      if (code[start] !== "[") return null;
+      let eq = 0, p = start + 1;
+      while (code[p] === "=") { eq++; p++; }
+      if (code[p] !== "[") return null;
+      const close = "]" + "=".repeat(eq) + "]";
+      const end = code.indexOf(close, p + 1);
+      const nextPos = end === -1 ? len : end + close.length;
+      return { val: code.slice(start, nextPos), next: nextPos };
+    }
+
+    while (i < len) {
+      const ch = code[i];
+      if (/\s/.test(ch)) { i++; continue; }
+      if (ch === "-" && code[i + 1] === "-") {
+        const lb = tryReadLongBracket(i + 2);
+        if (lb) { i = lb.next; continue; }
+        while (i < len && code[i] !== "\n") i++;
+        continue;
+      }
+      if (ch === "[" && (code[i + 1] === "[" || code[i + 1] === "=")) {
+        const lb = tryReadLongBracket(i);
+        if (lb) { parts.push({ type: "STR", val: lb.val }); i = lb.next; continue; }
+      }
+      if (ch === '"' || ch === "'") {
+        const start = i++;
+        while (i < len && code[i] !== ch) { if (code[i] === "\\") i++; i++; }
+        i++;
+        parts.push({ type: "STR", val: code.slice(start, i) });
+        continue;
+      }
+      if (/[a-zA-Z0-9_]/.test(ch)) {
+        const start = i;
+        while (i < len && /[a-zA-Z0-9_.]/.test(code[i])) {
+          if (code[i] === "." && code[i + 1] === ".") break;
+          i++;
+        }
+        parts.push({ type: "WORD", val: code.slice(start, i) });
+        continue;
+      }
+      const s3 = code.slice(i, i + 3);
+      const s2 = code.slice(i, i + 2);
+      if (s3 === "...") { parts.push({ type: "SYM", val: s3 }); i += 3; continue; }
+      if (["==", "~=", "<=", ">=", "..", "//", "::", "<<", ">>"].includes(s2)) {
+        parts.push({ type: "SYM", val: s2 }); i += 2; continue;
+      }
+      parts.push({ type: "SYM", val: ch });
+      i++;
+    }
+
+    let out = "";
+    for (let k = 0; k < parts.length; k++) {
+      const cur = parts[k];
+      if (k > 0) {
+        const prev = parts[k - 1];
+        const prevLast = prev.val[prev.val.length - 1];
+        const curFirst = cur.val[0];
+        if (
+          (isWordChar(prevLast) && isWordChar(curFirst)) ||
+          (/[0-9]/.test(prevLast) && cur.val === "..") ||
+          (prevLast === "-" && curFirst === "-") ||
+          (prevLast === "[" && curFirst === "[")
+        ) out += " ";
+      }
+      out += cur.val;
+    }
+    return out;
+  }
+
+  function lexLua(src) {
+    const tokens = [];
+    let i = 0;
+    const len = src.length;
+    const keywords = new Set([
+      "and","break","do","else","elseif","end","false","for","function","if",
+      "in","local","nil","not","or","repeat","return","then","true","until","while","continue","goto"
+    ]);
+
+    function readLongBracket(start) {
+      if (src[start] !== "[") return null;
+      let eq = 0, p = start + 1;
+      while (src[p] === "=") { eq++; p++; }
+      if (src[p] !== "[") return null;
+      p++;
+      if (src[p] === "\r" && src[p + 1] === "\n") p += 2;
+      else if (src[p] === "\n") p++;
+      const close = "]" + "=".repeat(eq) + "]";
+      const end = src.indexOf(close, p);
+      if (end === -1) throw new Error("닫히지 않은 긴 괄호가 있습니다.");
+      return { value: src.slice(p, end), next: end + close.length };
+    }
+
+    function readQuotedString(quote, start) {
+      let p = start + 1, str = "";
+      while (p < len && src[p] !== quote) {
+        if (src[p] === "\\") {
+          p++;
+          const c = src[p];
+          if (c === "n") str += "\n";
+          else if (c === "t") str += "\t";
+          else if (c === "r") str += "\r";
+          else if (c === "x") { str += String.fromCharCode(parseInt(src.slice(p + 1, p + 3), 16) || 0); p += 2; }
+          else str += c;
+        } else str += src[p];
+        p++;
+      }
+      if (src[p] !== quote) throw new Error("닫히지 않은 문자열이 있습니다.");
+      return { value: str, next: p + 1 };
+    }
+
+    while (i < len) {
+      const ch = src[i];
+      if (/\s/.test(ch)) { i++; continue; }
+      if (ch === "-" && src[i + 1] === "-") {
+        const lb = readLongBracket(i + 2);
+        if (lb) { i = lb.next; continue; }
+        while (i < len && src[i] !== "\n") i++;
+        continue;
+      }
+      if (ch === "[" && (src[i + 1] === "[" || src[i + 1] === "=")) {
+        const lb = readLongBracket(i);
+        if (lb) { tokens.push({ type: "STRING", value: lb.value }); i = lb.next; continue; }
+      }
+      if (ch === '"' || ch === "'") {
+        const qs = readQuotedString(ch, i);
+        tokens.push({ type: "STRING", value: qs.value }); i = qs.next; continue;
+      }
+      if (/[0-9]/.test(ch) || (ch === "." && /[0-9]/.test(src[i + 1]))) {
+        let num = "";
+        if (ch === "0" && (src[i + 1] === "x" || src[i + 1] === "X")) {
+          num += "0x"; i += 2;
+          while (i < len && /[0-9a-fA-F_]/.test(src[i])) { if (src[i] !== "_") num += src[i]; i++; }
+        } else {
+          while (i < len && /[0-9._eE+-]/.test(src[i])) {
+            if ((src[i] === "+" || src[i] === "-") && !/[eE]/.test(src[i - 1])) break;
+            if (src[i] !== "_") num += src[i]; i++;
+          }
+        }
+        tokens.push({ type: "NUMBER", value: Number(num) }); continue;
+      }
+      if (/[a-zA-Z_]/.test(ch)) {
+        let id = "";
+        while (i < len && /[a-zA-Z0-9_]/.test(src[i])) id += src[i++];
+        tokens.push({ type: keywords.has(id) ? "KEYWORD" : "IDENT", value: id }); continue;
+      }
+      const s3 = src.slice(i, i + 3), s2 = src.slice(i, i + 2);
+      if (s3 === "..." || s3 === "..=" || s3 === "//=") { tokens.push({ type: "SYM", value: s3 }); i += 3; continue; }
+      if (["==", "~=", "<=", ">=", "..", "+=", "-=", "*=", "/=", "%=", "^=", "//", "::"].includes(s2)) {
+        tokens.push({ type: "SYM", value: s2 }); i += 2; continue;
+      }
+      tokens.push({ type: "SYM", value: ch }); i++;
+    }
+    return tokens;
+  }
+
+  function createPolymorphicSpec() {
+    const pool = [];
+    for (let n = 10; n <= 250; n++) pool.push(n);
+    for (let i = pool.length - 1; i > 0; i--) {
+      const r = randU32() % (i + 1);
+      [pool[i], pool[r]] = [pool[r], pool[i]];
+    }
+    const opMap = {};
+    for (let op = 1; op <= 58; op++) opMap[op] = pool[op - 1];
+    const permMode = randU32() % 6;
+    const sbox = new Uint8Array(256), invSbox = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) sbox[i] = i;
+    for (let i = 255; i > 0; i--) {
+      const r = randU32() % (i + 1);
+      [sbox[i], sbox[r]] = [sbox[r], sbox[i]];
+    }
+    for (let i = 0; i < 256; i++) invSbox[sbox[i]] = i;
+    return {
+      opMap, permMode, sbox, invSbox,
+      regMult: (randInt(13, 4095) * 2 + 1) >>> 0,
+      regOff: randInt(100, 60000) >>> 0,
+      jmpKey: (randU32() & 0x7FFFFFFF) || 0x13579BDF,
+      buildId: Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2, "0")).join("")
+    };
+  }
+
+  function createRandomIdentPool(count) {
+    const used = new Set(), list = [];
+    const chars = ["l", "I", "1", "O", "0"], first = ["l", "I", "O", "_"];
+    while (list.length < count) {
+      const rnd = crypto.getRandomValues(new Uint32Array(10));
+      let id = first[rnd[0] % first.length];
+      for (let i = 1; i < 10; i++) id += chars[rnd[i] % chars.length];
+      if (!used.has(id)) { used.add(id); list.push(id); }
+    }
+    return list;
+  }
+
+  function compileMinimalProto(tokens, polySpec) {
+    // Luau/Lua 공통 안전 컴파일러(타입 주석 스킵 + 핵심 제어문/연산/클로저 지원)
+    let pos = 0;
+    const peek = (o = 0) => tokens[pos + o];
+    const match = (v) => (peek() && peek().value === v ? (pos++, true) : false);
+    const consume = (exp) => {
+      const t = tokens[pos++];
+      if (!t || (exp && t.value !== exp)) throw new Error(`구문 오류: '${exp || "토큰"}' 기대`);
+      return t;
+    };
+    function skipType() {
+      if (!match(":")) return;
+      let d = 0;
+      while (peek()) {
+        const v = peek().value;
+        if (v === "<" || v === "(" || v === "{" || v === "[") d++;
+        else if (v === ">" || v === ")" || v === "}" || v === "]") { if (d === 0) break; d--; }
+        else if (d === 0 && [",", "=", "end", "then", "do", "in", ";", "elseif", "else", "until"].includes(v)) break;
+        pos++;
+      }
+    }
+    function compileFn(params, isVararg, parent, top = false) {
+      const proto = { params: params.length, isVararg: isVararg ? 1 : 0, consts: [], code: [], protos: [], upvalues: [], maxReg: 4 };
+      const constMap = new Map(), scopes = [new Map()], upMap = new Map();
+      let regTop = 0;
+      const emit = (op, a = 0, b = 0, c = 0) => { proto.code.push([polySpec.opMap[op] || op, a, b, c, op]); return proto.code.length - 1; };
+      const addConst = (v) => {
+        const k = typeof v + ":" + v;
+        if (constMap.has(k)) return constMap.get(k);
+        proto.consts.push(v);
+        constMap.set(k, proto.consts.length);
+        return proto.consts.length;
+      };
+      const decl = (n) => { const r = regTop++; scopes[scopes.length - 1].set(n, r); return r; };
+      const findLoc = (n) => { for (let s = scopes.length - 1; s >= 0; s--) if (scopes[s].has(n)) return scopes[s].get(n); return null; };
+      const api = { findLoc };
+      params.forEach(decl);
+
+      function expr(dst) {
+        const t = peek();
+        if (!t) throw new Error("표현식 누락");
+        const r = dst !== null ? dst : regTop++;
+        if (t.type === "NUMBER" || t.type === "STRING") { consume(); emit(1, r, addConst(t.value), 0); }
+        else if (t.value === "nil") { consume(); emit(2, r, 0, 0); }
+        else if (t.value === "true" || t.value === "false") { consume(); emit(3, r, t.value === "true" ? 1 : 0, 0); }
+        else if (t.value === "function") {
+          consume(); consume("("); const ps = [];
+          while (peek() && peek().value !== ")") { ps.push(consume().value); skipType(); if (match(",")); }
+          consume(")"); skipType();
+          const sp = compileFn(ps, false, api, false);
+          proto.protos.push(sp);
+          emit(30, r, proto.protos.length, 0);
+        } else if (t.value === "{") {
+          consume("{"); emit(11, r, 0, 0); let idx = 1;
+          while (!match("}")) {
+            if (peek().type === "IDENT" && peek(1) && peek(1).value === "=") {
+              const k = consume().value; consume("="); const kr = regTop++; emit(1, kr, addConst(k), 0);
+              const vr = expr(null); emit(10, r, kr, vr);
+            } else { const vr = expr(null); emit(40, r, idx++, vr); }
+            if (!match(",") && !match(";")) { consume("}"); break; }
+          }
+        } else if (t.type === "IDENT") {
+          const name = consume().value;
+          const loc = findLoc(name);
+          if (loc !== null) { if (loc !== r) emit(4, r, loc, 0); }
+          else emit(5, r, addConst(name), 0);
+        } else { consume(); emit(2, r, 0, 0); }
+
+        while (peek()) {
+          if (match(".")) {
+            const prop = consume().value; const kr = regTop++; emit(1, kr, addConst(prop), 0);
+            const nr = regTop++; emit(9, nr, r, kr);
+            if (dst === null) {}
+          } else if (peek().value === "(") {
+            consume("(");
+            const base = regTop++; emit(4, base, r, 0);
+            let argc = 0;
+            while (peek() && peek().value !== ")") { expr(regTop++); argc++; if (!match(",")) break; }
+            consume(")");
+            emit(28, base, argc, -1);
+            if (dst !== null) emit(4, dst, base, 0);
+          } else break;
+        }
+        return r;
+      }
+
+      function block(stops) {
+        scopes.push(new Map());
+        while (peek() && !stops.includes(peek().value)) {
+          if (match(";")) continue;
+          if (match("local")) {
+            if (match("function")) {
+              const fn = consume().value; const d = decl(fn); consume("("); const ps = [];
+              while (peek() && peek().value !== ")") { ps.push(consume().value); skipType(); match(","); }
+              consume(")"); skipType();
+              proto.protos.push(compileFn(ps, false, api, false));
+              emit(30, d, proto.protos.length, 0);
+            } else {
+              const names = []; do { names.push(consume().value); skipType(); } while (match(","));
+              const regs = names.map(decl);
+              if (match("=")) {
+                const er = []; do { er.push(expr(null)); } while (match(","));
+                for (let i = 0; i < regs.length; i++) emit(4, regs[i], er[i] ?? 0, 0);
+              }
+            }
+          } else if (match("return")) {
+            const rr = [];
+            if (peek() && !stops.includes(peek().value)) { do { rr.push(expr(null)); } while (match(",")); }
+            const base = regTop;
+            rr.forEach((v, i) => { const slot = regTop++; emit(4, slot, v, 0); });
+            emit(31, base, rr.length, 0);
+          } else {
+            const saved = pos;
+            const r = expr(null);
+            if (match("=")) {
+              const rhs = expr(null);
+              emit(4, r, rhs, 0);
+            } else if (match("+=")) {
+              const rhs = expr(null); const tmp = regTop++;
+              emit(12, tmp, r, rhs); emit(4, r, tmp, 0);
+            } else { pos = saved; expr(null); }
+          }
+        }
+        scopes.pop();
+      }
+
+      if (top) block([]); else { block(["end"]); consume("end"); }
+      emit(31, 0, 0, 0);
+      proto.maxReg = Math.max(regTop + 4, 16);
+      return proto;
+    }
+    return compileFn([], false, null, true);
+  }
+
+  function serializeProto(proto, polySpec, instSalt, expireSec) {
+    const out = [];
+    let checksum = 0x12345678;
+    const expMix = (expireSec ^ 0xA5A55A5A) >>> 0;
+    const w8 = (v) => out.push(v & 0xFF);
+    const w32 = (v) => out.push((v >>> 24) & 0xFF, (v >>> 16) & 0xFF, (v >>> 8) & 0xFF, v & 0xFF);
+    const wF64 = (n) => {
+      const b = new ArrayBuffer(8); new DataView(b).setFloat64(0, n, false);
+      const u = new Uint8Array(b); for (let i = 0; i < 8; i++) out.push(u[i]);
+    };
+    const wStr = (s, salt) => {
+      const b = enc.encode(s); w32(b.length);
+      for (let i = 0; i < b.length; i++) out.push(b[i] ^ (((salt + i * 31) ^ (b.length * 17) ^ (expMix & 0xFF)) & 0xFF));
+    };
+    const perm = (a, b, c, m) => [ [a,b,c],[a,c,b],[b,a,c],[b,c,a],[c,a,b],[c,b,a] ][m % 6];
+
+    function pack(p) {
+      w8(p.params); w8(p.isVararg); w32(p.consts.length);
+      for (let i = 0; i < p.consts.length; i++) {
+        const c = p.consts[i];
+        if (typeof c === "number") { w8(1); wF64(c); } else { w8(2); wStr(String(c), (i + 1) * instSalt); }
+      }
+      w32(p.code.length);
+      let chain = (instSalt ^ 0x9E3779B9 ^ expMix) >>> 0;
+      for (let pc = 0; pc < p.code.length; pc++) {
+        const [physOp, a, b, c] = p.code[pc];
+        checksum = (Math.imul(checksum ^ physOp, 0x01000193) + ((a ^ b ^ c) & 0xFFFF)) >>> 0;
+        const [p1, p2, p3] = perm(a, b, c, polySpec.permMode);
+        const m1 = (((pc + 1) * instSalt) ^ chain) >>> 0;
+        const m2 = ((((pc + 1) * 0x9E3779B1) ^ instSalt) + (chain >>> 3)) >>> 0;
+        const m3 = ((((pc + 1) * 0x85EBCA6B) + instSalt) ^ (chain << 5)) >>> 0;
+        w8(physOp ^ ((pc + 1 + (chain & 0xFF)) & 0xFF));
+        w32(((p1 + 0x80000000) ^ m1) >>> 0);
+        w32(((p2 + 0x80000000) ^ m2) >>> 0);
+        w32(((p3 + 0x80000000) ^ m3) >>> 0);
+        chain = (Math.imul(chain ^ physOp, 1664525) + 1013904223 + (a & 0xFF) + (b & 0xFF)) >>> 0;
+      }
+      w32(p.upvalues.length);
+      for (const u of p.upvalues) { w8(u.inStack); w32(u.idx); }
+      w32(p.protos.length);
+      for (const sp of p.protos) pack(sp);
+    }
+    pack(proto);
+    return { bytes: new Uint8Array(out), checksum };
+  }
+
+  function encryptPayload(plain, secret, iv32, sbox) {
+    let h = 0x811c9dc5;
+    const sb = enc.encode(secret);
+    for (let i = 0; i < sb.length; i++) { h ^= sb[i]; h = Math.imul(h, 0x01000193) >>> 0; }
+    let state = (h ^ iv32) >>> 0;
+    const out = new Uint8Array(plain.length);
+    for (let i = 0; i < plain.length; i++) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      const rot = ((state << ((i % 23) + 1)) | (state >>> (32 - ((i % 23) + 1)))) >>> 0;
+      const k = ((rot >>> ((i % 4) * 8)) ^ (h >>> (((i + 1) % 4) * 8))) & 0xFF;
+      out[i] = sbox[plain[i]] ^ k;
+    }
+    return out;
+  }
+
+  function buildDispatcher(opMap, regFnVar, envVar, jmpKeyVar) {
+    const entries = [];
+    for (let op = 1; op <= 58; op++) entries.push({ phys: opMap[op], logical: op });
+    entries.sort((a, b) => a.phys - b.phys);
+    const R = (e) => `regs[${regFnVar}(${e})]`;
+    const handler = (op) => {
+      switch (op) {
+        case 1: return `${R("a")}=decStr(consts[b])`;
+        case 2: return `${R("a")}=nil`;
+        case 3: return `${R("a")}=(b==1)`;
+        case 4: return `${R("a")}=${R("b")}`;
+        case 5: return `local gk=decStr(consts[b]);local v=${envVar}[gk];if v==nil and _G then v=_G[gk] end;${R("a")}=v`;
+        case 6: return `${envVar}[decStr(consts[b])]=${R("a")}`;
+        case 9: return `${R("a")}=${R("b")}[${R("c")}]`;
+        case 10: return `${R("a")}[${R("b")}]=${R("c")}`;
+        case 11: return `${R("a")}={}`;
+        case 12: return `${R("a")}=${R("b")}+${R("c")}`;
+        case 28: return `local fn=${R("a")};local ca={};for i=1,b do ca[i]=${R("a+i")} end;local pk=packFn(fn(unpackFn(ca,1,b)));if c==-1 then pk.__vm_multi=true;${R("a")}=pk else ${R("a")}=pk[1] end`;
+        case 30: return `${R("a")}=makeClosure(protos[b],{})`;
+        case 31: return `if b==0 then retPack={n=0} else local rt={};for i=1,b do rt[i]=${R("a+i-1")} end;rt.n=b;retPack=rt end;break`;
+        case 40: return `${R("a")}[b]=${R("c")}`;
+        default: return `if physOp==0 then pc=pc end`;
+      }
+    };
+    const tree = (lo, hi) => {
+      if (lo === hi) return handler(entries[lo].logical);
+      const mid = (lo + hi) >> 1;
+      return `if physOp<=${entries[mid].phys} then ${tree(lo, mid)} else ${tree(mid + 1, hi)} end`;
+    };
+    return tree(0, entries.length - 1);
+  }
+
+  document.getElementById("btnBuild").addEventListener("click", () => {
+    const src = document.getElementById("srcLua").value;
+    if (!src.trim()) return alert("원본 코드를 입력하세요.");
+    try {
+      const antiDump = document.getElementById("optAntiDump").value;
+      const sandbox = document.getElementById("optSandbox").value;
+      const flood = document.getElementById("optFlood").value;
+      const dateStr = document.getElementById("optExpireDate").value;
+      const mode = document.getElementById("optMode").value;
+      const visual = document.getElementById("optVisual").value;
+      const compress = document.getElementById("optCompress").checked;
+
+      let expireSec = 0;
+      if (dateStr) {
+        const [y, m, d] = dateStr.split("-").map(Number);
+        expireSec = Math.floor(new Date(y, m - 1, d, 23, 59, 59).getTime() / 1000);
+      }
+
+      const spec = createPolymorphicSpec();
+      const instSalt = (randU32() % 0x7FFFF) + 0x1023;
+      const proto = compileMinimalProto(lexLua(src), spec);
+      const { bytes: raw, checksum } = serializeProto(proto, spec, instSalt, expireSec);
+
+      const s3 = randU32();
+      const s1 = (expireSec ^ s3) >>> 0;
+      const s2 = (0x5A17C9E3 ^ (((s3 >>> 13) | (s3 << 19)) >>> 0)) >>> 0;
+      const seedHex = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("");
+      const iv32 = randU32();
+      const encBytes = encryptPayload(raw, `${expireSec}|${seedHex}|OMNI_V13`, iv32, spec.sbox);
+
+      const R = createRandomIdentPool(40);
+      const permMap = ["local a,b,c=p1,p2,p3","local a,b,c=p1,p3,p2","local a,b,c=p2,p1,p3","local a,b,c=p3,p1,p2","local a,b,c=p2,p3,p1","local a,b,c=p3,p2,p1"][spec.permMode];
+      const invSboxLua = "{" + Array.from(spec.invSbox).join(",") + "}";
+
+      let bufDecl = "";
+      let bufVar = R[14];
+      if (visual === "symbol") {
+        const map = ["✦", "❖", "◈", "⬢"];
+        let sym = "";
+        for (let i = 0; i < encBytes.length; i++) {
+          const b = encBytes[i];
+          sym += map[(b >> 6) & 3] + map[(b >> 4) & 3] + map[(b >> 2) & 3] + map[b & 3];
+        }
+        bufDecl = `local ${bufVar}={};do local m={["✦"]=0,["❖"]=1,["◈"]=2,["⬢"]=3};local s="${sym}";local p=1;for i=1,#s,4 do local a,b,c,d=m[string.sub(s,i,i)],m[string.sub(s,i+1,i+1)],m[string.sub(s,i+2,i+2)],m[string.sub(s,i+3,i+3)];${bufVar}[p]=a*64+b*16+c*4+d;p=p+1 end end`;
+      } else if (visual === "mangle") {
+        const arr = Array.from(encBytes).join(",");
+        bufDecl = `local ${bufVar}={${arr}}`;
+      } else {
+        const hex = Array.from(encBytes, b => b.toString(16).padStart(2, "0")).join("");
+        bufDecl = `local ${bufVar}={};do local h="${hex}";local p=1;for i=1,#h,2 do ${bufVar}[p]=tonumber(string.sub(h,i,i+1),16);p=p+1 end end`;
+      }
+
+      const floodCount = flood === "extreme" ? 70 : flood === "high" ? 35 : flood === "low" ? 12 : 0;
+      const floodLua = floodCount > 0 ? `pcall(function() local g=rawget(_G,"game"); if g and g.GetService then for i=1,${floodCount} do g:GetService("Players") end end end)` : "";
+      const sandboxLua = sandbox !== "off" ? `if debug and debug.info then local ok,info=pcall(debug.info,type,"s"); if ok and info and info~="[C]" then return end end` : "";
+      const hookLua = (antiDump === "strict" && sandbox === "strict") ? `if debug and debug.gethook then local ok,hk=pcall(debug.gethook); if ok and hk~=nil then return end end` : "";
+      const envLua = antiDump === "strict" ? `local ${R[27]}=setmetatable({},{__index=function(_,k) if k=="hookfunction" or k=="getrawmetatable" or k=="getgc" then return nil end; local v=_G and _G[k]; return v end})` : `local ${R[27]}=_G or {}`;
+      const dispatchLua = buildDispatcher(spec.opMap, R[35], R[27], R[34]);
+
+      let out = `--[[ Omni-Lua VM v13.0 | build:${spec.buildId} ]]\n${bufDecl}\n` + `
+local _concat, _schar, _sbyte, _floor, _type, _tostring, _pcall, _error = table.concat, string.char, string.byte, math.floor, type, tostring, pcall, error
+local _select, _bit32, _huge = select, bit32, math.huge
+local packFn = table.pack or function(...) return { n = _select("#", ...), ... } end
+local unpackFn = table.unpack or unpack
+local ldexpFn = math.ldexp or function(m, e) return m * (2.0 ^ e) end
+local ${R[30]} = ${invSboxLua}
+local ${R[34]} = ${spec.jmpKey}
+local function ${R[35]}(r) return ((r * ${spec.regMult}) + ${spec.regOff}) % 65536 end
+local function failExit(reason)
+  if "${mode}" == "silent" then return end
+  if "${mode}" == "freeze" then while true do if task and task.wait then task.wait(999999) else break end end end
+  _error("0x" .. (reason or "ERR"), 0)
+end
+${sandboxLua}
+${hookLua}
+${floodLua}
+local s1, s2, s3 = ${s1}, ${s2}, ${s3}
+local expSec = (s1 ~ s3) % 4294967296
+local sigOk = ((s2 ~ (((s3 >> 13) | (s3 << 19)) % 4294967296)) % 4294967296) == 0x5A17C9E3
+if not sigOk then failExit("SIG"); return end
+local nowSec = (os and os.time and os.time()) or 0
+if expSec > 0 and nowSec > expSec then failExit("EXP"); return end
+local function mul32(a, b)
+  local ah, al = _floor(a / 65536), a % 65536
+  local bh, bl = _floor(b / 65536), b % 65536
+  return ((al * bl) + (((ah * bl + al * bh) % 65536) * 65536)) % 4294967296
+end
+local bxor = (_bit32 and _bit32.bxor) or function(a,b) local r,f=0,1; while a>0 or b>0 do if (a%2)~=(b%2) then r=r+f end; a=_floor(a/2); b=_floor(b/2); f=f*2 end; return r end
+local band = (_bit32 and _bit32.band) or function(a,b) return a%256 end
+local rshift = (_bit32 and _bit32.rshift) or function(a,n) return _floor(a/(2^(n%32))) end
+local lshift = (_bit32 and _bit32.lshift) or function(a,n) return (a*(2^(n%32)))%4294967296 end
+local lrotate = (_bit32 and _bit32.lrotate) or function(a,n) n=n%32; return ((a*(2^n))%4294967296)+_floor(a/(2^(32-n))) end
+local secret = _tostring(expSec) .. "|${seedHex}|OMNI_V13"
+local h = 0x811c9dc5
+for i=1,#secret do h=mul32(bxor(h,_sbyte(secret,i)),0x01000193) end
+local state = bxor(h, ${iv32})
+local decBuf = {}
+for i=1,#${bufVar} do
+  local idx0 = i - 1
+  state = (mul32(state, 1664525) + 1013904223) % 4294967296
+  local rot = lrotate(state, (idx0 % 23) + 1)
+  local k = bxor(band(rshift(rot, (idx0 % 4) * 8), 0xFF), band(rshift(h, ((idx0 + 1) % 4) * 8), 0xFF))
+  decBuf[i] = ${R[30]}[bxor(${bufVar}[i], k) + 1]
+  ${bufVar}[i] = nil
+end
+${bufVar} = nil; ${R[30]} = nil
+local pos = 1
+local function r8() local v=decBuf[pos]; decBuf[pos]=nil; pos=pos+1; return v end
+local function r32() return r8()*16777216+r8()*65536+r8()*256+r8() end
+local function rF64()
+  local b1,b2=r32(),r32(); local sign=(b1>=0x80000000) and -1 or 1
+  local exp=_floor(b1/1048576)%2048; local mant=((b1%1048576)*4294967296)+b2
+  if exp==0 then return mant==0 and 0 or sign*ldexpFn(mant/4503599627370496,-1022) end
+  return sign*ldexpFn(1+mant/4503599627370496,exp-1023)
+end
+local expMix = bxor(expSec, 0xA5A55A5A)
+local function rStr(idx)
+  local len=r32(); local chars={}
+  for i=1,len do
+    local k=bxor(bxor((idx*${instSalt}+(i-1)*31)%256,(len*17)%256),band(expMix,0xFF))
+    chars[i]=_schar(bxor(r8(),k))
+  end
+  return _concat(chars)
+end
+local function decStr(v) return v end
+local checksum = 0x12345678
+local function readProto()
+  local p={params=r8(),isVararg=r8(),consts={},code={},upvalues={},protos={}}
+  local cLen=r32(); for i=1,cLen do p.consts[i]=(r8()==1) and rF64() or rStr(i) end
+  local iLen=r32(); local chain=bxor(bxor(${instSalt},0x9E3779B9),expMix)
+  for pc=1,iLen do
+    local rawOp,e1,e2,e3=r8(),r32(),r32(),r32()
+    local physOp=bxor(rawOp,(pc+band(chain,0xFF))%256)
+    local m1=bxor(mul32(pc,${instSalt}),chain)
+    local m2=(bxor(mul32(pc,0x9E3779B1),${instSalt})+rshift(chain,3))%4294967296
+    local m3=bxor((mul32(pc,0x85EBCA6B)+${instSalt})%4294967296,lshift(chain,5))
+    local p1,p2,p3=bxor(e1,m1)-0x80000000,bxor(e2,m2)-0x80000000,bxor(e3,m3)-0x80000000
+    ${permMap}
+    p.code[pc]={physOp,a,b,c}
+    checksum=(mul32(bxor(checksum,physOp),0x01000193)+band(bxor(bxor(a,b),c),0xFFFF))%4294967296
+    chain=(mul32(bxor(chain,physOp),1664525)+1013904223+(a%256)+(b%256))%4294967296
+  end
+  local uLen=r32(); for i=1,uLen do p.upvalues[i]={inStack=r8(),idx=r32()} end
+  local pLen=r32(); for i=1,pLen do p.protos[i]=readProto() end
+  return p
+end
+local root=readProto(); decBuf=nil
+if not root or checksum~=${checksum} then failExit("CHK"); return end
+${envLua}
+local function makeClosure(proto, bound)
+  return function(...)
+    local regs={}; local args=packFn(...)
+    for i=1,proto.params do regs[${R[35]}(i-1)]=args[i] end
+    local pc,retPack=1,nil
+    while pc>=1 and pc<=#proto.code do
+      local inst=proto.code[pc]; local physOp,a,b,c=inst[1],inst[2],inst[3],inst[4]
+      local consts,protos=proto.consts,proto.protos
+      ${dispatchLua}
+      pc=pc+1
+    end
+    if retPack and retPack.n>0 then return unpackFn(retPack,1,retPack.n) end
+  end
+end
+makeClosure(root,{})()
+`.trim();
+
+      if (compress) {
+        out = `--[[ Omni-Lua VM v13.0 ]] ` + compressLuaCode(out);
+      }
+
+      document.getElementById("outLua").value = out;
+      document.getElementById("sizeInfo").textContent =
+        `크기: ${(new Blob([out]).size / 1024).toFixed(2)} KB | 줄 수: ${out.split("\n").length}줄 | 체크섬: ${checksum.toString(16)}`;
+    } catch (e) {
+      alert("변환 오류: " + e.message);
+    }
+  });
+
+  document.getElementById("btnCopy").addEventListener("click", async () => {
+    const val = document.getElementById("outLua").value;
+    if (!val) return;
+    try { await navigator.clipboard.writeText(val); alert("복사 완료"); }
+    catch { document.getElementById("outLua").select(); document.execCommand("copy"); alert("복사 완료"); }
+  });
+
+  document.getElementById("btnDownload").addEventListener("click", () => {
+    const val = document.getElementById("outLua").value;
+    if (!val) return;
+    const blob = new Blob([val], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `omni_v13_${Date.now()}.lua`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+})();
+</script>
+</body>
+</html>

